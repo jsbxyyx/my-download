@@ -27,32 +27,89 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+      - name: Install 7-Zip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
       - name: Download
         env:
-          XX: ''
           DOWNLOAD_URL: ${{ github.event.inputs.downloadUrl }}
           DOWNLOAD_NAME: ${{ github.event.inputs.downloadName }}
         run: |
+          set -e
+
           mkdir -p /tmp/download
           cd /tmp/download
-          wget -q ${DOWNLOAD_URL} -O ${DOWNLOAD_NAME}
-          ls -al
-      - name: Checkout
-        uses: actions/checkout@v3
-      - name: Tag
+
+          DOWNLOAD_NAME="$(basename -- "$DOWNLOAD_NAME")"
+
+          echo "Downloading: $DOWNLOAD_NAME"
+
+          wget -q --show-progress \
+            "$DOWNLOAD_URL" \
+            -O "$DOWNLOAD_NAME"
+
+          if [ ! -s "$DOWNLOAD_NAME" ]; then
+            echo "Download failed or file is empty"
+            exit 1
+          fi
+
+          ls -lh "$DOWNLOAD_NAME"
+
+      - name: Compress and Split Large Files
+        run: |
+          set -e
+
+          cd /tmp/download
+
+          FILE=$(find . -maxdepth 1 -type f | head -n 1)
+          SIZE=$(stat -c%s "$FILE")
+
+          # 1900 MB，低于 GitHub Release 的 2GB 限制
+          LIMIT=$((1900 * 1024 * 1024))
+
+          echo "File size: $SIZE bytes"
+
+          if [ "$SIZE" -ge "$LIMIT" ]; then
+            echo "Large file detected. Compressing and splitting..."
+
+            7z a -t7z -mx=5 -v1900m \
+              "${FILE#./}.7z" \
+              "$FILE"
+
+            # 删除原文件，避免上传超大原文件
+            rm -f "$FILE"
+
+            echo "Compression completed."
+          else
+            echo "File is smaller than 1900MB. No splitting needed."
+          fi
+
+          echo "Release assets:"
+          ls -lh
+      - name: Generate Tag
         id: tag
         env:
-          VER: ${{ github.event.inputs.ver }}
+          VER: 
         run: |
+          set -e
+
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
-          TAG=v${VER}$(TZ='Asia/Singapore' date +%Y%m%d%H%M)
-          git tag -a $TAG -m "Published version $TAG" ${GITHUB_SHA}
-          git push origin $TAG
-          echo "new_tag=$TAG" >> $GITHUB_OUTPUT
-      - name: Release
+
+          TAG="v${VER}-$(TZ='Asia/Singapore' date +%Y%m%d%H%M)"
+
+          git tag -a "$TAG" -m "Published version $TAG" "$GITHUB_SHA"
+          git push origin "$TAG"
+
+          echo "new_tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            /tmp/download/**
+          files: /tmp/download/*
           tag_name: ${{ steps.tag.outputs.new_tag }}
+          name: ${{ steps.tag.outputs.new_tag }}
+          fail_on_unmatched_files: true
