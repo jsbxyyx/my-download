@@ -47,7 +47,7 @@ jobs:
 
           echo "Downloading: $DOWNLOAD_NAME"
 
-          wget -q --show-progress \
+          wget -q \
             "$DOWNLOAD_URL" \
             -O "$DOWNLOAD_NAME"
 
