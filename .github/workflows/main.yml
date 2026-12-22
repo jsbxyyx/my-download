@@ -26,6 +26,7 @@ jobs:
     runs-on: ubuntu-22.04
     permissions:
       contents: write
+      workflows: write
     steps:
       - name: Checkout
         uses: actions/checkout@v3
@@ -99,7 +100,7 @@ jobs:
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
 
-          TAG="v${VER}-$(TZ='Asia/Singapore' date +%Y%m%d%H%M)"
+          TAG="v${VER}$(TZ='Asia/Singapore' date +%Y%m%d%H%M)"
 
           git tag -a "$TAG" -m "Published version $TAG" "$GITHUB_SHA"
           git push origin "$TAG"
