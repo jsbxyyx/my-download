@@ -32,7 +32,7 @@ jobs:
       - name: Install 7-Zip
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full
+          sudo apt-get install -y p7zip-full curl
       - name: Download
         env:
           DOWNLOAD_URL: ${{ github.event.inputs.downloadUrl }}
@@ -47,9 +47,14 @@ jobs:
 
           echo "Downloading: $DOWNLOAD_NAME"
 
-          wget -q --show-progress \
+          curl -fL \
+            --retry 3 \
+            --retry-delay 5 \
+            --connect-timeout 30 \
+            --show-error \
+            -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36" \
             "$DOWNLOAD_URL" \
-            -O "$DOWNLOAD_NAME"
+            -o "$DOWNLOAD_NAME"
 
           if [ ! -s "$DOWNLOAD_NAME" ]; then
             echo "Download failed or file is empty"
@@ -57,7 +62,6 @@ jobs:
           fi
 
           ls -lh "$DOWNLOAD_NAME"
-
       - name: Compress and Split Large Files
         run: |
           set -e
