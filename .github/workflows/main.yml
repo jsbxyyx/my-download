@@ -15,11 +15,16 @@ on:
       downloadUrl:
         description: '下载地址'
         required: true
-        default: 'https://download.mozilla.org/?product=firefox-latest-ssl&os=win64&lang=en-US&attribution_code=c291cmNlPXN1cHBvcnQubW96aWxsYS5vcmcmbWVkaXVtPXJlZmVycmFsJmNhbXBhaWduPShub3Qgc2V0KSZjb250ZW50PShub3Qgc2V0KSZleHBlcmltZW50PShub3Qgc2V0KSZ2YXJpYXRpb249KG5vdCBzZXQpJnVhPWNocm9tZSZjbGllbnRfaWRfZ2E0PShub3Qgc2V0KSZzZXNzaW9uX2lkPShub3Qgc2V0KSZkbHNvdXJjZT1meGRvdGNvbQ..&attribution_sig=e310a01158909a7c9ef26bdd1f74ec19230920c743311139d56b1078e10866f1'
+        default: ''
       downloadName:
         description: '下载名称'
         required: true
-        default: 'firefox-install.exe'
+        default: ''
+      cookie:
+        description: 'Cookie（可选）'
+        required: false
+        default: ''
+        type: string
 
 jobs:
   download:
@@ -33,10 +38,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y p7zip-full curl
+
       - name: Download
         env:
           DOWNLOAD_URL: ${{ github.event.inputs.downloadUrl }}
           DOWNLOAD_NAME: ${{ github.event.inputs.downloadName }}
+          DOWNLOAD_COOKIE: ${{ github.event.inputs.cookie }}
         run: |
           set -e
 
@@ -47,21 +54,42 @@ jobs:
 
           echo "Downloading: $DOWNLOAD_NAME"
 
-          curl -fL \
-            --retry 3 \
-            --retry-delay 5 \
-            --connect-timeout 30 \
-            --show-error \
-            -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36" \
+          CURL_ARGS=(
+            -fL
+            --retry 3
+            --retry-delay 5
+            --retry-all-errors
+            --connect-timeout 30
+            --show-error
+            --progress-bar
+            -A "Mozilla/5.0"
+          )
+
+          # Cookie 可选
+          if [ -n "$DOWNLOAD_COOKIE" ]; then
+            echo "Cookie authentication enabled"
+            CURL_ARGS+=(-H "Cookie: $DOWNLOAD_COOKIE")
+          else
+            echo "Downloading without Cookie"
+          fi
+
+          # 下载并支持断点续传
+          HTTP_CODE=$(curl "${CURL_ARGS[@]}" \
+            -C - \
+            -w "%{http_code}" \
             "$DOWNLOAD_URL" \
-            -o "$DOWNLOAD_NAME"
+            -o "$DOWNLOAD_NAME")
+
+          echo "HTTP Status: $HTTP_CODE"
 
           if [ ! -s "$DOWNLOAD_NAME" ]; then
             echo "Download failed or file is empty"
             exit 1
           fi
 
+          echo "Download completed:"
           ls -lh "$DOWNLOAD_NAME"
+
       - name: Compress and Split Large Files
         run: |
           set -e
